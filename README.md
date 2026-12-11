@@ -28,6 +28,7 @@ Structured pruning (L1, 50% of channels) plus int8 quantization makes the model 
 
 - `docs/AIRENDIL_Mobile_paper.pdf`: project proposal paper (design, implementation and evaluation plan)
 - `docs/AIRENDIL_Mobile_presentation.pdf`: final presentation slides with results
+- `docs/README.md`: a slide-by-slide guide to the presentation
 - `release/AIRENDIL_Mobile.apk`: Android app build (arm64). It bundles the full, pruned and int8 models and a synthetic demo session for replay mode.
 
 ## Stack
