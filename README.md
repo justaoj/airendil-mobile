@@ -2,7 +2,7 @@
 
 Contact-free heart-rate sensing on an Android phone, using two low-cost ESP32-S3 WiFi boards and a small on-device neural network.
 
-Built as a two-person team project for Mobile Computing (Fall 2026) at Seoul National University. I worked on the ESP32 firmware, the signal-processing pipeline and the full and pruned models; my teammate built the Android USB streaming, app interface and on-phone benchmarks.
+Built for Mobile Computing (Fall 2026) at Seoul National University. I designed and built the whole system: the ESP32 firmware, the signal-processing pipeline, the full and pruned models, and the Android app.
 
 ## The idea
 
