@@ -1,0 +1,49 @@
+{
+ "name": "B2_day9_s25_int8",
+ "variant": "B2",
+ "kind": "structured",
+ "keep": 0.25,
+ "params": 13137,
+ "params_nonzero": 13137,
+ "macs": 10188800,
+ "file_bytes": 63144,
+ "max_abs_err_vs_torch": 0.6784306596964598,
+ "inputs": [
+  {
+   "name": "serving_default_args_0",
+   "shape": [
+    1,
+    8,
+    800
+   ]
+  },
+  {
+   "name": "serving_default_args_1",
+   "shape": [
+    1,
+    5,
+    800
+   ]
+  }
+ ],
+ "quant": "int8",
+ "io_quant": {
+  "x": {
+   "scale": 0.02672802470624447,
+   "zero_point": 5
+  },
+  "a": {
+   "scale": 0.017594682052731514,
+   "zero_point": -41
+  },
+  "y": {
+   "scale": 0.013224439695477486,
+   "zero_point": 33
+  }
+ },
+ "metrics": {
+  "hr_err_bpm": 2.98,
+  "hr_within5": 0.82,
+  "note": "trained on day 1, tested on day 0"
+ }
+}

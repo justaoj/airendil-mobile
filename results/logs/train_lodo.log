@@ -1,0 +1,35 @@
+  B0 day1_s1.bin: F1=0.323 PPV=0.324 Se=0.321 IBI=67 ms HR=11.41 bpm (74s)
+  B0 day1_s2.bin: F1=0.265 PPV=0.312 Se=0.230 IBI=70 ms HR=8.11 bpm (74s)
+  B0 day9_s12.bin: F1=0.271 PPV=0.285 Se=0.258 IBI=91 ms HR=10.39 bpm (32s)
+  B0 day9_s13.bin: F1=0.293 PPV=0.319 Se=0.270 IBI=62 ms HR=5.53 bpm (32s)
+B0 {'sens': 0.2698423661945314, 'ppv': 0.3100469404861003, 'f1': 0.2876997694319151, 'ibi_mae_ms': 72.61975104048952, 'hr_err_bpm': 8.859145491971951, 'hr_within5': 0.375}
+[B1] fold day1: 1089 training windows
+  epoch 5/20 loss 0.9359
+  epoch 10/20 loss 0.8658
+  epoch 15/20 loss 0.8227
+  epoch 20/20 loss 0.8061
+  B1 day1_s1.bin: F1=0.183 PPV=0.240 Se=0.148 IBI=78 ms HR=32.45 bpm (63s)
+  B1 day1_s2.bin: F1=0.199 PPV=0.286 Se=0.153 IBI=55 ms HR=34.29 bpm (63s)
+[B1] fold day9: 2094 training windows
+  epoch 5/20 loss 0.9451
+  epoch 10/20 loss 0.8353
+  epoch 15/20 loss 0.7609
+  epoch 20/20 loss 0.7375
+  B1 day9_s12.bin: F1=0.160 PPV=0.228 Se=0.124 IBI=69 ms HR=37.71 bpm (107s)
+  B1 day9_s13.bin: F1=0.150 PPV=0.201 Se=0.119 IBI=57 ms HR=32.31 bpm (107s)
+B1 {'sens': 0.1360826941489421, 'ppv': 0.23870826215591845, 'f1': 0.17319369168738363, 'ibi_mae_ms': 64.74969474969475, 'hr_err_bpm': 34.19075124626397, 'hr_within5': 0.0}
+[B2] fold day1: 1089 training windows
+  epoch 5/20 loss 0.9296
+  epoch 10/20 loss 0.8184
+  epoch 15/20 loss 0.7414
+  epoch 20/20 loss 0.7141
+  B2 day1_s1.bin: F1=0.151 PPV=0.204 Se=0.120 IBI=60 ms HR=35.25 bpm (232s)
+  B2 day1_s2.bin: F1=0.157 PPV=0.249 Se=0.114 IBI=68 ms HR=43.35 bpm (232s)
+[B2] fold day9: 2094 training windows
+  epoch 5/20 loss 0.9185
+  epoch 10/20 loss 0.7587
+  epoch 15/20 loss 0.6632
+  epoch 20/20 loss 0.6339
+  B2 day9_s12.bin: F1=0.182 PPV=0.241 Se=0.146 IBI=64 ms HR=32.51 bpm (464s)
+  B2 day9_s13.bin: F1=0.120 PPV=0.166 Se=0.094 IBI=70 ms HR=36.14 bpm (464s)
+B2 {'sens': 0.1183461176663618, 'ppv': 0.21495263352045035, 'f1': 0.15221030426822546, 'ibi_mae_ms': 65.43181818181819, 'hr_err_bpm': 36.81351375113025, 'hr_within5': 0.0}

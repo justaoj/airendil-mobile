@@ -26,6 +26,11 @@ Structured pruning (L1, 50% of channels) plus int8 quantization makes the model 
 
 ## Repository contents
 
+- `firmware/`: ESP-IDF firmware for the two ESP32-S3 boards (`csi_tx` sends packets, `csi_rx` captures CSI and streams it over USB), with prebuilt binaries in `firmware/prebuilt/`
+- `python/airendil/`: signal processing, dataset building, TCN model, training, pruning and LiteRT export; `python/analysis/` and `python/tests/` hold the evaluation scripts and parity tests
+- `android/`: the Kotlin app (USB CSI streaming, on-device front end, beat model and heart-rate estimator)
+- `results/`: tables, logs and figures behind the numbers above
+- `docs/AIRENDIL_Mobile_Setup_Guide.pdf` (source: `docs/guide.tex`): hardware and app setup guide
 - `docs/AIRENDIL_Mobile_paper.pdf`: project proposal paper (design, implementation and evaluation plan)
 - `docs/AIRENDIL_Mobile_presentation.pdf`: final presentation slides with results
 - `docs/README.md`: a slide-by-slide guide to the presentation

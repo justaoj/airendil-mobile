@@ -1,0 +1,48 @@
+{
+ "name": "B2_final_int8",
+ "variant": "B2",
+ "kind": "dense",
+ "keep": 1.0,
+ "params": 50433,
+ "params_nonzero": 50433,
+ "macs": 39680000,
+ "file_bytes": 110168,
+ "max_abs_err_vs_torch": 1.8354248404502869,
+ "inputs": [
+  {
+   "name": "serving_default_args_0",
+   "shape": [
+    1,
+    8,
+    800
+   ]
+  },
+  {
+   "name": "serving_default_args_1",
+   "shape": [
+    1,
+    5,
+    800
+   ]
+  }
+ ],
+ "quant": "int8",
+ "io_quant": {
+  "x": {
+   "scale": 0.02715655416250229,
+   "zero_point": 5
+  },
+  "a": {
+   "scale": 0.017606453970074654,
+   "zero_point": -41
+  },
+  "y": {
+   "scale": 0.045769233256578445,
+   "zero_point": 47
+  }
+ },
+ "metrics": {
+  "hr_err_bpm": 5.9,
+  "note": "trained on all 4 sessions; 5.9 bpm is the leave-one-day-out estimate"
+ }
+}

@@ -1,0 +1,438 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[scaled]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,backgrounds,decorations.pathmorphing}
+\usepackage{booktabs,tabularx,enumitem,xcolor,listings,fancyhdr,titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{acc}{HTML}{1F77B4}
+\definecolor{warn}{HTML}{C0392B}
+\definecolor{ok}{HTML}{2E8B57}
+\definecolor{box}{HTML}{F2F5F9}
+\definecolor{code}{HTML}{F5F5F5}
+\titleformat{\section}{\large\bfseries\color{acc}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\setlist{nosep,leftmargin=1.3em}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{code},frame=none,
+  columns=fullflexible,breaklines=true,xleftmargin=4pt,xrightmargin=4pt,aboveskip=4pt,belowskip=6pt,
+  literate={~}{{\raisebox{0.5ex}{\texttildelow}}}1}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small AIRENDIL Mobile --- setup, test and build guide}\rhead{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{4pt}
+
+\tikzset{
+  blk/.style={draw,rounded corners=2pt,fill=box,minimum height=8mm,minimum width=22mm,align=center,font=\footnotesize},
+  dev/.style={draw,thick,rounded corners=3pt,fill=white,minimum height=10mm,minimum width=24mm,align=center,font=\footnotesize},
+  arr/.style={-{Stealth[length=2mm]},thick},
+  lbl/.style={font=\scriptsize,align=center},
+  wave/.style={decorate,decoration={snake,amplitude=1.2pt,segment length=5pt},thick,acc},
+}
+\newcommand{\pass}{\textcolor{ok}{\textbf{PASS}}}
+\newcommand{\cmd}[1]{\texttt{#1}}
+
+\begin{document}
+
+{\LARGE\bfseries AIRENDIL Mobile}\\[2pt]
+{\large Breath-anchored heartbeat detection on a Galaxy S22 with two ESP32-S3 boards}\\[2pt]
+{\small Setup, connections, device tests, data collection, training and app install. Jaewon Choi, December 2026.}
+
+\vspace{6pt}
+\fbox{\parbox{0.97\linewidth}{\small
+\textbf{What is in the folder.}
+\cmd{firmware/} TX and RX ESP-IDF projects plus ready-to-flash binaries (\cmd{prebuilt/}).
+\cmd{apk/AIRENDIL\_Mobile.apk} the Android app.
+\cmd{android/} app source (Kotlin, Jetpack Compose, LiteRT).
+\cmd{python/} recorder, device tests, Apple Health parser, DSP frontend, model, training, pruning, export, Fantasia prior.
+\cmd{models/} Fantasia RSA prior and demo models. \cmd{data/} recordings and test plots.\\[2pt]
+\textbf{Ground truth:} Apple Watch SE beat times from Mindfulness sessions, exported from the Health app. The Xiaomi band gives heart rate only; the app shows it as a live check. No ECG.\\[2pt]
+\textbf{Status:} both firmwares compile with ESP-IDF v5.3.2; the APK builds; the Kotlin DSP, decoder, parser and recorder frames match the Python reference on test vectors; the whole pipeline (record, watch beats, train, prune, export) runs on synthetic sessions. Nothing has run on your hardware yet: tests T1--T7 are the first check. Bundled models are trained on synthetic data, for testing the app only.}}
+
+\tableofcontents
+\vspace{-4pt}
+
+%=====================================================================
+\section{What changed from the proposal, and why}
+
+Each row is a part of the proposal that does not hold as written, or carries a risk the plan does not cover. ``Change'' is what this build does instead.
+
+\small
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}X X@{}}
+\toprule
+\textbf{Proposal item} & \textbf{Problem} & \textbf{Change} \\
+\midrule
+Schedule (Nov 9 -- Dec 7) & Today is Dec 6. If sessions are not recorded yet, 8 sessions over 4 days plus four-fold pruning sweeps do not fit before a report due next week. & Minimum path in Section~\ref{sec:plan}: day 1 tests and go/no-go, days 2--3 four sessions (2 folds), then train, prune, export. The code runs the same with 2 or 4 days. \\
+\addlinespace
+Beat at 1 m, HR error $\le$3 bpm at 1 m & Amplitude-only, single-antenna ESP32 CSI at 1 m with the person between the boards is the highest-risk assumption. Beat-level timing is harder than windowed HR. & Go/no-go test T6 at 30, 60 and 100 cm on day 1. Evaluate at the largest distance that passes; report 1 m as a stretch result if it fails. \\
+\addlinespace
+ECG ground truth (MAX30003 on a Raspberry Pi) & Not available. A Xiaomi band reports heart rate only (about once per second, smoothed), so it cannot label beats; PPV, F1 and IBI error, the proposal's main metrics, would be impossible. & Apple Watch SE beat times. In a Mindfulness session (Reflect or Breathe) the watch stores each beat at 10 ms resolution, exportable from the Health app. The band stays as a live HR check in the app. \\
+\addlinespace
+Watch beats are not R-peaks & They are pulse arrival at the wrist, about 200--300 ms after the R-peak, with a few ms of breathing-related variation. They exist only inside Mindfulness sessions (up to 5 min each); wrist motion drops beats. Watch and recorder have separate clocks. & The lag between the CSI chest event and the watch beat is estimated per session (search $\pm$450 ms, which also absorbs clock offset). Training and scoring use only stretches the watch covered without gaps. The protocol is built around three 5-min sessions. Report the reference as PPG beat times, not ECG. \\
+\addlinespace
+Fixed receiver gain & ESP32 automatic gain control (AGC) rescales CSI amplitude. A gain step is larger than a beat (about 1\% of amplitude). ESP-IDF 5.3 has no public API to lock it. & Test T3 detects gain jumps. Keep RSSI between $-60$ and $-40$ dBm (move boards, lower TX power in \cmd{tx\_main.c}). Newer esp-csi releases include a gain-lock component; not used here because it is not in the IDF 5.3 public API. Open risk. \\
+\addlinespace
+``FiLM generator stays dense'' with channel pruning & The generator's output rows modulate specific TCN channels. When a channel is removed, its FiLM rows have nothing to act on, so they must go too. & Hidden FiLM layer stays dense; output rows go with their channels. \\
+\addlinespace
+Torch-Pruning (DepGraph) & The FiLM output is sliced per block; dependency tracing through that slicing is not guaranteed. & Exact index-based pruning for this fixed architecture (\cmd{prune.py}). Each block's inner width is pruned; the residual stream is kept. \\
+\addlinespace
+Breathing phase for the RSA prior & CSI amplitude can rise or fall with inspiration, so phase has a $\pi$ ambiguity. & Polarity by derivative skewness (inspiration is shorter than expiration). On Fantasia belts this rule gave an off phase in about 4 of 40 records, so the decoder also refits the RSA term online from its own beats (ridge toward the prior). \\
+\addlinespace
+RSA effect size & A sinusoid-in-phase fit on Fantasia (this build, 20 min per record) gives median $R^2$ 0.14 (young) and 0.03 (elderly); per-subject amplitude about $\pm2\%$ of IBI. Your 25\%/8\% came from a different model. & The decoder's RSA term is small by design. Expect most of the B2 gain to come from FiLM conditioning (visibility $g$, interference), not from the decoder prior. Say this in the report. \\
+\addlinespace
+Causal TCN & The decoder commits a beat only after the next beat arrives (2 s lag), so a causal network gives up the samples just after each beat, where the delayed chest pulse lies, and buys no latency. & Centred dilated convolutions inside the 8 s window (\cmd{causal=False}, default). \cmd{BeatTCN(causal=True)} restores the proposal's version for comparison. \\
+\addlinespace
+1.5$\times$ speed-up at 50\% structured pruning & The dense model is about 40 MMAC per window. At this size, interpreter and memory overhead are a large share of latency, and 4 threads can be slower than 1. & Keep the goal; report MACs, file size, and p50/p95 at 1 and 4 threads (Bench tab). A failed speed-up at this scale is a valid result. \\
+\addlinespace
+End-to-end $<$100 ms per hop & Holds for processing time. Beats are reported 2 s late by design: Viterbi needs the next beat before committing one. & The app reports processing latency (frame arrival to screen) and shows uncommitted beats in light red. \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+%=====================================================================
+%=====================================================================
+\section{Devices}
+
+\begin{tabularx}{\linewidth}{@{}l c X@{}}
+\toprule
+\textbf{Item} & \textbf{Qty} & \textbf{Notes} \\
+\midrule
+Seeed XIAO ESP32-S3 & 2 & One TX, one RX. Attach the U.FL rod antennas; without them range drops. Label them TX and RX with tape. Nothing else is wired to them. \\
+Samsung Galaxy S22 & 1 & Runs the app; can also record. \\
+USB-C to USB-C \emph{data} cable & 2 & RX $\leftrightarrow$ phone (the phone acts as USB host), RX $\leftrightarrow$ Mac. Charge-only cables will not enumerate. \\
+USB power bank or charger + cable & 1 & Powers the TX board. \\
+Apple Watch SE + its paired iPhone & 1 & Ground truth. Mindfulness app, Reflect, duration 5 min. The iPhone exports the Health data. \\
+Xiaomi band with \emph{Share HR} & 1 & Optional live HR check in the app (standard BLE heart-rate profile). Not used for training. \\
+Two stands at chest height & 2 & Tripods, boxes or books. Seated chest height is about 1.0--1.2 m from the floor. \\
+Tape measure, masking tape & 1 & Mark 30/60/100 cm positions on the floor. \\
+MacBook Pro (M1 Pro) & 1 & Flash, record, train, export. \\
+\bottomrule
+\end{tabularx}
+
+Wear the watch snug on a wrist resting on the thigh and keep that hand still: wrist motion makes the watch drop beats. Keep the arm out of the TX--RX line.
+
+%=====================================================================
+\section{Connections}
+
+\subsection{System}
+\begin{center}
+\begin{tikzpicture}[node distance=12mm,scale=0.86,transform shape]
+\node[dev] (tx) {TX\\XIAO ESP32-S3\\\scriptsize ESP-NOW 100 pkt/s, ch 6};
+\node[dev,left=10mm of tx] (pb) {Power bank};
+\node[circle,draw,thick,minimum size=13mm,right=16mm of tx,align=center,font=\footnotesize] (p) {Person\\seated};
+\node[dev,right=16mm of p] (rx) {RX\\XIAO ESP32-S3\\\scriptsize CSI};
+\node[dev,right=28mm of rx,yshift=9mm] (ph) {Galaxy S22\\AIRENDIL app};
+\node[dev,right=28mm of rx,yshift=-9mm] (mac) {MacBook\\(record / train)};
+\node[dev,below=16mm of p] (w) {Apple Watch SE\\\scriptsize Mindfulness session};
+\node[dev,right=14mm of w] (ip) {iPhone\\\scriptsize Health export};
+\node[dev,left=14mm of w] (band) {Xiaomi band\\\scriptsize Share HR (optional)};
+\draw[arr] (pb) -- node[lbl,above]{USB-C\\power} (tx);
+\draw[wave] (tx.east) -- (p.west);
+\draw[wave,-{Stealth}] (p.east) -- (rx.west);
+\node[lbl,above=0mm of p] {2.4 GHz};
+\draw[thick,dotted] (p) -- node[lbl,right]{on the wrist} (w);
+\draw[arr] (w) -- node[lbl,above]{sync} (ip);
+\draw[arr,dashed] (ip.east) -| node[lbl,pos=0.3,below]{export.zip (AirDrop)} (mac.south);
+\draw[arr,dashed] (band.south) -- ++(0,-7mm) -| node[lbl,pos=0.15,below]{BLE heart rate} ($(ph.east)+(7mm,0)$) -- (ph.east);
+\draw[arr] (rx.east) -- ++(4mm,0) |- (ph.west); \node[lbl,above left=0mm and 1mm of ph.west] {USB-C data (live)};
+\draw[arr,dashed] (rx.east) -- ++(4mm,0) |- (mac.west); \node[lbl,below left=0mm and 1mm of mac.west] {or USB-C (record)};
+\end{tikzpicture}
+\end{center}
+The RX board connects to either the phone or the Mac, not both. It sends binary frames over its native USB port; its debug log goes to pin D6 and is not needed.
+
+\subsection{Clocks}
+Each recording joins three clocks. The recorder (Mac or phone) writes a HOST frame once per second pairing its wall clock with the newest board time; \cmd{signals.dev\_to\_wall} fits that mapping. Watch beats carry iPhone wall time. Mac, S22 and iPhone set their time from the network, so they agree to well under a second; the per-session lag search ($\pm$450 ms) absorbs the rest.
+\begin{center}
+\begin{tikzpicture}[node distance=7mm]
+\node[blk] (esp) {RX board clock\\\scriptsize CSI time stamps};
+\node[blk,right=of esp] (host) {Recorder wall clock\\\scriptsize HOST frame each 1 s};
+\node[blk,right=10mm of host] (ntp) {Network time};
+\node[blk,right=10mm of ntp] (iph) {iPhone / Watch clock\\\scriptsize beat times};
+\draw[arr] (esp) -- node[lbl,above]{fit} (host);
+\draw[arr,dashed] (ntp) -- (host); \draw[arr,dashed] (ntp) -- (iph);
+\node[blk,below=7mm of ntp,fill=white,draw=acc] (lag) {per-session lag search, $\pm$450 ms};
+\draw[arr] (host) |- (lag); \draw[arr] (iph) |- (lag);
+\end{tikzpicture}
+\end{center}
+Turn on automatic date and time on the Mac, the S22 and the iPhone before recording.
+
+\subsection{Placement (top view)}
+\begin{center}
+\begin{tikzpicture}[scale=1]
+\draw[thick,fill=box] (0,0) rectangle (0.5,0.5); \node[lbl,below] at (0.25,0) {TX};
+\draw[thick,fill=box] (6,0) rectangle (6.5,0.5); \node[lbl,below] at (6.25,0) {RX};
+\draw[dashed,acc] (0.5,0.25) -- (6,0.25);
+\draw[thick] (3.25,0.25) ellipse (0.9 and 0.45); \node[lbl] at (3.25,0.25) {chest};
+\draw[{Stealth}-{Stealth}] (0.25,1.1) -- node[lbl,above]{$d$ = 30 / 60 / 100 cm (TX--RX)} (6.25,1.1);
+\draw[->,thick] (3.25,-0.9) -- (3.25,-0.25); \node[lbl,below] at (3.25,-0.9) {person faces the line, sits still};
+\draw[thick] (0.25,0.5) -- (0.25,0.85); \draw[thick] (6.25,0.5) -- (6.25,0.85);
+\node[lbl,right] at (6.6,0.7) {antennas vertical,\\same orientation};
+\end{tikzpicture}
+\end{center}
+Both boards at chest height. The chest sits on the TX--RX line, midway. Keep the room still: no fans, nobody walking within 2 m. Mark the floor so each session repeats the geometry.
+
+%=====================================================================
+\section{Install}
+
+\subsection{Mac: Python environment}
+\begin{lstlisting}
+cd ~/Desktop/<this folder>/python
+python3 -m venv .venv && source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+\end{lstlisting}
+\cmd{litert-torch} (export to \cmd{.tflite}) installs on Linux only in \cmd{requirements.txt}. Try \cmd{python3 -m pip install litert-torch ai-edge-litert} on the Mac; if it fails, run step~\ref{sec:export} in Colab.
+
+\subsection{Flash the boards}
+\begin{center}
+\begin{tikzpicture}[node distance=6mm]
+\node[blk] (a) {Plug board\\into Mac};
+\node[blk,right=of a] (b) {\cmd{ls /dev/cu.usbmodem*}};
+\node[blk,right=of b] (c) {Flash TX bin\\to the TX board};
+\node[blk,right=of c] (d) {Swap board,\\flash RX bin};
+\node[blk,right=of d] (e) {Label boards};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\node[blk,below=8mm of c,fill=white,draw=warn] (f) {Port missing or flash fails:\\hold BOOT, tap RESET, release BOOT};
+\draw[arr,warn] (c) -- (f);
+\end{tikzpicture}
+\end{center}
+\begin{lstlisting}
+cd ~/Desktop/<this folder>
+python3 -m esptool --chip esp32s3 --port /dev/cu.usbmodemXXXX write_flash 0x0 firmware/prebuilt/csi_tx_merged.bin
+python3 -m esptool --chip esp32s3 --port /dev/cu.usbmodemYYYY write_flash 0x0 firmware/prebuilt/csi_rx_merged.bin
+\end{lstlisting}
+After flashing, unplug and replug once. TX LED blinks once per second; RX LED is on while CSI arrives.
+
+\textbf{Rebuild from source} (to change the channel or TX power): install ESP-IDF v5.3.2, set \cmd{WIFI\_CHANNEL} in both \cmd{tx\_main.c} and \cmd{rx\_main.c}, then in each project folder:
+\begin{lstlisting}
+. $HOME/esp/esp-idf/export.sh
+idf.py set-target esp32s3 && idf.py build && idf.py -p /dev/cu.usbmodemXXXX flash
+\end{lstlisting}
+Pick the quietest of channels 1, 6, 11 with a WiFi analyser app on the phone. Default is 6.
+
+\subsection{Phone: install the app}
+\begin{enumerate}
+\item Settings $\rightarrow$ About phone $\rightarrow$ Software information $\rightarrow$ tap Build number 7 times. Then Developer options $\rightarrow$ USB debugging on.
+\item Connect the phone to the Mac and run:
+\begin{lstlisting}
+adb install -r apk/AIRENDIL_Mobile.apk
+\end{lstlisting}
+\cmd{adb} comes with Android Studio (SDK \cmd{platform-tools} folder). Without it:
+\begin{lstlisting}
+brew install android-platform-tools
+\end{lstlisting}
+\item Alternative: copy the APK to the phone and open it; allow ``Install unknown apps'' for My Files.
+\end{enumerate}
+\begin{center}
+\begin{tikzpicture}[node distance=6mm]
+\node[blk] (a) {Plug RX into\\S22 (C--C data)};
+\node[blk,right=of a] (b) {Android asks:\\open AIRENDIL?};
+\node[blk,right=of b] (c) {Tap OK\\(tick ``always'')};
+\node[blk,right=of c] (d) {Connect tab:\\CSI $\approx$100/s};
+\node[blk,right=of d] (e) {Live tab after\\24 s buffer};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+\end{tikzpicture}
+\end{center}
+
+%=====================================================================
+\subsection{Apple Watch and Xiaomi band}
+\begin{enumerate}
+\item Watch: Mindfulness app $\rightarrow$ \emph{More} (\textbf{...}) next to Reflect $\rightarrow$ Duration $\rightarrow$ 5 min. Do the same for Breathe (fallback, see T4).
+\item iPhone: Settings $\rightarrow$ General $\rightarrow$ Date \& Time $\rightarrow$ Set Automatically on. Same on the S22 and the Mac.
+\item Export after each recording day: iPhone Health $\rightarrow$ profile picture $\rightarrow$ Export All Health Data $\rightarrow$ AirDrop \cmd{export.zip} to the Mac. (It contains all your Health data; keep it out of the project folder and delete it when done.)
+\item Band (optional): on the band, Settings $\rightarrow$ Share HR $\rightarrow$ on (Smart Band 9 Pro/10 firmware). In the app, Connect tab $\rightarrow$ Xiaomi band $\rightarrow$ Scan $\rightarrow$ tap the band. If it does not appear, the band may be connected to Mi Fitness only; turning Bluetooth off and on in Mi Fitness can free it.
+\end{enumerate}
+\begin{center}
+\begin{tikzpicture}[node distance=5mm]
+\node[blk] (a) {Start recorder\\(Mac or app)};
+\node[blk,right=of a] (b) {Start 5-min Reflect\\when prompted (3$\times$)};
+\node[blk,right=of b] (c) {Export Health\\data on iPhone};
+\node[blk,right=of c] (d) {AirDrop\\export.zip};
+\node[blk,right=of d] (e) {\cmd{airendil.watch}\\$\rightarrow$ *.beats.json};
+\foreach \x/\y in {a/b,b/c,c/d,d/e} \draw[arr] (\x)--(\y);
+\end{tikzpicture}
+\end{center}
+
+
+%=====================================================================
+\section{Test the devices}\label{sec:tests}
+Run in order. Each test prints PASS/FAIL and saves a plot in \cmd{data/devtest/}. Commands run from \cmd{python/} with the virtual environment active and the RX board plugged into the Mac. Recordings named \cmd{day0\_*} are tests and never enter training.
+
+\begin{center}
+\begin{tikzpicture}[node distance=4mm]
+\node[blk] (t1) {T1 ports};
+\node[blk,right=of t1] (t2) {T2 link};
+\node[blk,right=of t2] (t3) {T3 static};
+\node[blk,right=of t3] (t4) {T4 watch\\beats export};
+\node[blk,right=of t4] (t5) {T5 breathing};
+\node[blk,right=of t5,fill=white,draw=acc,thick] (t6) {T6 go/no-go\\30/60/100 cm};
+\node[blk,below=8mm of t6] (t7) {T7 phone\\+ band};
+\node[blk,left=10mm of t7,fill=white,draw=warn] (nf) {No distance passes:\\stop, rethink geometry};
+\foreach \a/\b in {t1/t2,t2/t3,t3/t4,t4/t5,t5/t6} \draw[arr] (\a)--(\b);
+\draw[arr] (t6) -- node[lbl,right]{pick largest\\passing $d$} (t7);
+\draw[arr,warn] (t6.south west) -- (nf.north east);
+\end{tikzpicture}
+\end{center}
+
+\small
+\begin{tabularx}{\linewidth}{@{}l p{5.6cm} X@{}}
+\toprule
+\textbf{Test} & \textbf{Command} & \textbf{Pass criterion / if it fails} \\
+\midrule
+T1 ports & \cmd{python3 -m airendil.devtest ports} & A port with VID 303A appears. Fail: data cable, replug, BOOT+RESET. \\
+T2 link & \cmd{... devtest link --seconds 10} (TX powered, 60 cm) & $>$95 CSI/s, loss $<$5\%, 0 CRC errors, RSSI $-70$ to $-25$ dBm. Fail: same channel on both boards? antennas on? \\
+T3 static & \cmd{... devtest static --seconds 30} (nobody in the path) & Median amplitude CV $<$5\%, no gain jumps $>$10\%. Fail: move boards apart or lower TX power until RSSI is $-60$ to $-40$ dBm. \\
+T4 watch & Do one 1-min Reflect and one 1-min Breathe session, export, then \cmd{python3 -m airendil.watch --export \textasciitilde/Downloads/export.zip --list} & Both sessions listed with beats and a plausible HR. If only Breathe has beats, use Breathe sessions (paced 4--10/min) and drop the spontaneous blocks from the claims. \\
+T5 breathing & \cmd{... devtest breath --seconds 60} (seated between boards) & Breathing SNR $>$10 dB, anchor confidence $c>0.5$, breathing rate plausible. \\
+T6 go/no-go & At each distance: \cmd{python3 -m airendil.record --day 0 --session 60 --free 4 --distance-cm 60} during a 5-min Reflect; export; \cmd{airendil.watch --export ... --data ../data/raw}; \cmd{devtest gonogo --file ../data/raw/day0\_s60.bin --distance-cm 60} & Watch-locked CSI cardiac energy vs 200 shifted surrogates: $z>3$, $p<0.01$, lag inside $\pm$450 ms. Results append to \cmd{gonogo.csv}. A peak outside the window means a clock problem. \\
+T7 phone & Plug RX into the S22; open the app; connect the band & Connect tab: CSI 95--105/s, CRC 0, band HR shown. Live tab: breathing trace after 24 s; HR $|\Delta|$ vs band. Bench: benchmark finishes. Replay demo works without hardware. \\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+Developer check (passing in this build): \cmd{cd android \&\& ./gradlew testDebugUnitTest} compares the Kotlin frontend, decoder, parser and recorder frames with Python; \cmd{python3 tests/test\_watch\_parser.py} checks Health-export parsing (English, Korean and 24-hour time formats, midnight).
+
+%=====================================================================
+\section{Record data}
+One session is about 16 min and holds three 5-min watch sessions (\cmd{python/airendil/protocol.py}):
+\begin{center}
+\begin{tikzpicture}[x=0.86mm,y=1mm]
+\def\seg#1#2#3#4{\fill[#4] (#1,0) rectangle (#2,6); \node[font=\tiny,align=center] at ({(#1+#2)/2},3) {#3};}
+\seg{0}{3}{}{warn!40}
+\seg{3}{63}{spontaneous 5 min}{acc!20}
+\seg{63}{66}{}{warn!40}
+\seg{66}{90}{paced 6/min}{acc!35}
+\seg{90}{114}{paced 10/min}{acc!35}
+\seg{114}{126}{spont.}{acc!20}
+\seg{126}{129}{}{warn!40}
+\seg{129}{153}{paced 15/min}{acc!35}
+\seg{153}{180}{3$\times$ hold 20 s}{acc!50}
+\seg{180}{189}{}{acc!20}
+\draw[thick] (3,7.5) -- node[above,font=\tiny]{watch Reflect 1} (63,7.5);
+\draw[thick] (66,7.5) -- node[above,font=\tiny]{watch Reflect 2} (126,7.5);
+\draw[thick] (129,7.5) -- node[above,font=\tiny]{watch Reflect 3} (189,7.5);
+\node[font=\tiny,warn,anchor=north] at (1.5,-0.5) {start};
+\node[font=\tiny,warn,anchor=north] at (64.5,-0.5) {start};
+\node[font=\tiny,warn,anchor=north] at (127.5,-0.5) {start};
+\end{tikzpicture}
+\end{center}
+Name sessions \cmd{day<D>\_s<S>} with $D\ge1$; splits are by day.
+
+\textbf{On the Mac:} \cmd{python3 -m airendil.record --day 1 --session 1 --distance-cm 60}. It beeps and prints when to start each Reflect session and gives INHALE/exhale cues for paced breathing.
+
+\textbf{On the phone:} Connect tab $\rightarrow$ connect band (optional) $\rightarrow$ Record raw stream; follow the same timeline with a timer; stop. The file includes HOST frames and band HR. Copy and rename:
+\begin{lstlisting}
+adb pull /sdcard/Android/data/kr.snu.airendil/files/recordings/ ../data/raw/
+mv ../data/raw/recordings/rec_YYYYMMDD_HHMMSS.bin ../data/raw/day1_s1.bin
+\end{lstlisting}
+\textbf{After each day:} export Health data, then
+\begin{lstlisting}
+python3 -m airendil.watch --export ~/Downloads/export.zip --data ../data/raw
+\end{lstlisting}
+It writes \cmd{day*\_s*.beats.json} (beat times and covered stretches) next to each recording and prints the covered minutes. Expect about 15 of 16 minutes.
+
+
+%=====================================================================
+\section{Train, prune, export}\label{sec:export}
+\begin{center}
+\begin{tikzpicture}[node distance=5mm]
+\node[blk] (a) {\cmd{data/raw/}\\.bin + .beats.json};
+\node[blk,right=of a] (b) {\cmd{train}\\B0--B3, LODO};
+\node[blk,right=of b] (c) {\cmd{train --final}\\all days};
+\node[blk,right=of c] (d) {\cmd{prune}\\75/50/25\%};
+\node[blk,right=of d] (e) {\cmd{export}\\.tflite + .json};
+\node[blk,right=of e] (f) {\cmd{adb push}\\Bench tab};
+\foreach \x/\y in {a/b,b/c,c/d,d/e,e/f} \draw[arr] (\x)--(\y);
+\node[blk,below=7mm of b] (p) {\cmd{fit\_prior}\\Fantasia};
+\node[blk,below=7mm of a] (w) {\cmd{watch}\\Health export};
+\draw[arr] (p) -- (b); \draw[arr] (w) -- (a);
+\end{tikzpicture}
+\end{center}
+\begin{lstlisting}
+cd python
+python3 -m airendil.train --data ../data/raw --all-variants --epochs 20 --final
+python3 -m airendil.prune --data ../data/raw --ckpt ../models/checkpoints/B2_final.pt
+python3 -m airendil.prune --data ../data/raw --folds          # anchor PPV gain at each sparsity (slow)
+python3 -m airendil.export ../models/pruned/*.pt ../models/checkpoints/B1_final.pt --out ../models/tflite
+adb push ../models/tflite/. /sdcard/Android/data/kr.snu.airendil/files/models/
+\end{lstlisting}
+The first \cmd{train} run caches windows next to each recording (\cmd{*.win50.npz}, \cmd{*.win100.npz}) and prints, per session, the CSI-vs-watch lag, its $z$ score and the covered share. A window enters training only if its last 8 s lie inside watch coverage. Labels sit at watch beat + lag, so the model learns the chest event. Evaluation replays each held-out session with the app's 1 s hop and the same decoder and scores beats inside coverage (match within 100 ms). \cmd{fit\_prior} is already done (\cmd{models/prior.json}).
+
+\textbf{Export in Colab} if \cmd{litert-torch} will not install on macOS: upload \cmd{python/airendil/} and the \cmd{.pt} files, then
+\begin{lstlisting}
+!pip install litert-torch ai-edge-litert torch
+!python3 -m airendil.export pruned/*.pt --out tflite
+\end{lstlisting}
+
+%=====================================================================
+\section{Use the app}
+\begin{description}[leftmargin=1.2em,style=nextline]
+\item[Connect] Connect RX board, Stop, link counters (green = within limits), Record raw stream (adds clock and band frames), Xiaomi band scan/connect, Replay (synthetic demo or your phone recordings), firmware log.
+\item[Live] Heart rate, breathing trace coloured by phase with committed beats (red) and uncommitted beats (light red), IBI tachogram, RSA ring (IBI against breathing phase), latency p50/p95 for frontend, inference and frame-to-screen, skipped hops, janky UI frames. With the band connected: band HR and mean $|\Delta|$ HR over the last 60 readings. Beat-level scores (F1, PPV) come from the offline evaluation against the watch.
+\item[Bench] Bundled models and models pushed to the phone, with params, MACs, size and offline metrics from the JSON sidecar. ``Benchmark all'' runs 200 inferences per model at 1 and 4 threads. ``Use for live'' switches the active model; B1 models switch the decoder's RSA term off.
+\end{description}
+
+%=====================================================================
+\section{Minimum plan from today}\label{sec:plan}
+\begin{tabularx}{\linewidth}{@{}l X l@{}}
+\toprule
+Day & Work & Check\\\midrule
+1 & Flash, place, T1--T5. T6 at 30/60/100 cm (three 4-min recordings with Reflect, one export). Pick $d$. & gonogo.csv has a GO\\
+2 & Sessions day1\_s1, day1\_s2 at $d$; export; \cmd{watch}; run \cmd{train} B1/B2 on what exists to catch problems. & covered $\approx$15 min/session, lag stable\\
+3 & Sessions day2\_s1, day2\_s2; \cmd{train --all-variants --final}. & B2 vs B1 PPV per fold\\
+4 & \cmd{prune}, \cmd{export}, push, Bench on S22, Live with the band. & latency table, HR $|\Delta|$\\
+5+ & More days if time allows (re-run everything; folds grow). Report. & \\
+\bottomrule
+\end{tabularx}
+
+%=====================================================================
+\section{Troubleshooting}
+\small
+\begin{tabularx}{\linewidth}{@{}p{4.6cm}X@{}}
+\toprule
+Symptom & Fix\\\midrule
+No \cmd{/dev/cu.usbmodem*} & Data cable; BOOT+RESET; another USB-C port.\\
+Board resets when the recorder opens the port & DTR/RTS toggling. The recorder sets both low before opening; other serial tools may not.\\
+CSI rate $\ll$100/s & Channel busy: change \cmd{WIFI\_CHANNEL} in both firmwares. TX LED not blinking: TX unpowered.\\
+CRC errors & Loose cable or a USB hub. Plug in directly.\\
+Phone: ``No ESP32-S3 on USB'' & Use a C--C data cable; remove a thick case if the plug does not seat. No USB setting is needed.\\
+Live tab empty after 24 s & Connect tab: window loss $>$10\% skips windows; fewer than 8 usable subcarriers logs a message.\\
+\cmd{watch} finds 0 beats in a recording & Session done in a different hour than the recording, export taken before the watch synced (open Health on the iPhone, wait a minute, export again), or Reflect does not store beats on your watchOS (T4; use Breathe).\\
+Few covered minutes & Wrist moved; rest the hand on the thigh, tighten the strap.\\
+Lag outside $\pm$450 ms (T6 warning) & A device clock is off: turn on automatic time on all three; re-record.\\
+Band not found in Scan & Share HR off, band asleep, or held by another app. Grant Nearby devices permission to AIRENDIL.\\
+Go/no-go fails at all distances & Raise the boards to chest height, align antennas, move closer than 30 cm, check T3. Report it: the visibility claim is then negative for this setup.\\
+\cmd{export} fails on Mac & Use Colab (Section~\ref{sec:export}).\\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+%=====================================================================
+\section{What was checked in this build}
+\small
+\begin{tabularx}{\linewidth}{@{}p{4.6cm}X@{}}
+\toprule
+Check & Result\\\midrule
+Firmware & TX and RX compile with ESP-IDF v5.3.2 for ESP32-S3, no warnings. MAX30003 code stays in the RX source behind \cmd{AIRENDIL\_ECG=0}. Not yet run on boards.\\
+Wire protocol & Kotlin parser reads the demo stream frame-for-frame like Python; HOST and BAND frames round-trip; BLE heart-rate packets (with and without RR) parse. 0 CRC errors.\\
+Frontend parity & Kotlin and Python outputs equal on a 24 s, 20-subcarrier window with null subcarriers and a spike (max difference 0 in float32).\\
+Decoder parity & 40 windows, 49 beats: identical beats and identical online $(a,\theta)$.\\
+Health export parser & English, Korean (AM/PM written in Hangul) and 24-hour time formats, midnight crossing. Not yet run on your real export (T4).\\
+Lag estimate & Synthetic watch beats with random clock offsets: estimated lag follows the true lag in all 8 sessions (constant $-$33 ms from pulse shape).\\
+Export & PyTorch $\rightarrow$ LiteRT max output error $<10^{-5}$ for the demo models.\\
+Pipeline on synthetic data & Eight synthetic sessions, watch-style ground truth, train days 1--3, test day 4. The numbers only show the code learns and runs; the generator is not evidence about real CSI. Do not cite them.\\
+App on a phone & Not run here (no device). T7 is the first on-device check.\\
+\bottomrule
+\end{tabularx}
+\normalsize
+
+%=====================================================================
+\section{Reference: data path and formats}
+\textbf{Wire format}: magic \cmd{A5 5A}, type (u8), length (u16), payload, CRC-16/CCITT. From the board: 1 CSI (time, RSSI, sequence, int8 I/Q), 2 ECG burst (unused), 3 SYNC edge (unused), 4 text log, 5 status (once per second). From the recorder: 6 HOST (wall ms, board $\mu$s), 7 BAND (wall ms, HR, RR list). Defined in \cmd{firmware/common/airendil\_proto.h}, \cmd{python/airendil/proto.py} and \cmd{Proto.kt} (app).
+
+\textbf{Frontend} (one definition, two implementations, tested equal): 24 s window at 100 Hz $\rightarrow$ drop null subcarriers $\rightarrow$ top 8 by 0.1--0.5 Hz energy $\rightarrow$ Hampel $\rightarrow$ breathing $b$ (sign-aligned mean, polarity by skewness) $\rightarrow$ phase $\phi$ (Hilbert) $\rightarrow$ visibility $g$ (local slope of $<$0.8 Hz amplitude on $b$, 1.5 s window) $\rightarrow$ confidence $c$ (breathing vs 3.5--8 Hz power) $\rightarrow$ cardiac band 0.8--3 Hz, last 8 s, z-scored. Model input $X$ [8$\times$800], anchor $A$ = ($\sin\phi$, $\cos\phi$, $b$, $g$, $c$) [5$\times$800].
+
+\textbf{Model}: TCN with centred dilated convolutions, residual width 32, 6 blocks (dilation 1--32, kernel 3), FiLM on each block's inner channels; 50k parameters, 40 MMAC per window. \textbf{Decoder}: peaks of $p$ $>$ 0.15, Viterbi with interval prior $\mu(1+a\sin(\phi+\theta)c)$, $\sigma=0.06\mu$, skipped-beat path, 2 s commit lag, online refit of $(a,\theta)$.
+
+\end{document}

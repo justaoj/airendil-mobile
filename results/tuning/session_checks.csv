@@ -1,0 +1,4 @@
+session,minutes,frames,loss_pct,breath_db_median,breath_db_min,level_jumps_per_min,beats,watch_hr,z,p,verdict,breath_verdict
+day1_s1,16.0,96147,0.02,18.5,13.6,39.1,751,81.1,14.9,0.003,PASS,OK
+day2_s1,16.0,96156,0.01,11.4,5.1,143.4,754,85.7,1.2,0.11,FAIL,LOW
+day2_s2,16.0,90978,5.39,29.9,20.3,9.2,792,84.5,24.9,0.003,PASS,OK

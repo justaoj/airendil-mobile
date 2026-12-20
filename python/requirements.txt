@@ -1,0 +1,10 @@
+numpy>=1.26
+scipy>=1.11
+matplotlib>=3.8
+pyserial>=3.5
+wfdb>=4.1
+torch>=2.3
+esptool>=4.7
+# export to LiteRT (.tflite); if this fails on macOS, run export in Colab/Linux (guide, step 9)
+litert-torch; platform_system == "Linux"
+ai-edge-litert; platform_system == "Linux"

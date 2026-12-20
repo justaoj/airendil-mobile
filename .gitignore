@@ -1,3 +1,14 @@
 .DS_Store
 __pycache__/
 *.pyc
+# Android / Gradle
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+# ESP-IDF
+firmware/*/build/
+firmware/*/sdkconfig.old
+firmware/*/managed_components/
