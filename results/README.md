@@ -1,4 +1,4 @@
-# AIRENDIL Mobile results (for the presentation)
+# AIRendil Mobile results (for the presentation)
 
 ## Hardware tests (real recordings, 2026-12-06/07)
 - tables/hardware_tests.md: breathing visibility per setup; heartbeat go/no-go per recording

@@ -1,4 +1,4 @@
-# AIRENDIL Mobile
+# AIRendil Mobile
 
 Contact-free heart-rate sensing on an Android phone, using two low-cost ESP32-S3 WiFi boards and a small on-device neural network.
 
@@ -6,7 +6,7 @@ Built for Mobile Computing and Its Applications (Fall 2026) at Seoul National Un
 
 ## The idea
 
-Breathing moves the chest 4–12 mm and a heartbeat only 0.2–0.5 mm, so in WiFi channel state information (CSI) the heartbeat is buried under breathing. Most WiFi vital-sign work filters breathing out as noise. AIRENDIL keeps it instead: breathing phase and signal quality are fed to the model as an "anchor" that tells it when the next beat should come and how visible it will be.
+Breathing moves the chest 4–12 mm and a heartbeat only 0.2–0.5 mm, so in WiFi channel state information (CSI) the heartbeat is buried under breathing. Most WiFi vital-sign work filters breathing out as noise. AIRendil keeps it instead: breathing phase and signal quality are fed to the model as an "anchor" that tells it when the next beat should come and how visible it will be.
 
 ## How it works
 

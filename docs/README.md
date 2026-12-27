@@ -1,4 +1,4 @@
-# AIRENDIL Mobile: documents
+# AIRendil Mobile: documents
 
 Two documents describe the project: the proposal paper written before the build, and the final presentation with results.
 
@@ -10,10 +10,10 @@ The plan as written at the start of the project. It sets the question (do breath
 
 | Slide | Topic | What it shows |
 |---|---|---|
-| 1 | Title | AIRENDIL Mobile: heart and breathing sensing on a phone with two ESP32 WiFi boards and an on-device model |
-| 2 | Motivation | Heart rate normally needs something worn. In WiFi CSI the heartbeat is 18–36 dB weaker than breathing, so most work filters breathing out. AIRENDIL keeps breathing as an anchor for the model. |
+| 1 | Title | AIRendil Mobile: heart and breathing sensing on a phone with two ESP32 WiFi boards and an on-device model |
+| 2 | Motivation | Heart rate normally needs something worn. In WiFi CSI the heartbeat is 18–36 dB weaker than breathing, so most work filters breathing out. AIRendil keeps breathing as an anchor for the model. |
 | 3 | Why the desk | Heart rate rises with mental load. Target users are students and desk workers: lab work, evening study, exam periods. |
-| 4 | Related work | Three fields: WiFi vital signs, heart–breath coupling, on-phone ML. AIRENDIL combines breathing as a model input, noisy WiFi data and on-phone inference. |
+| 4 | Related work | Three fields: WiFi vital signs, heart–breath coupling, on-phone ML. AIRendil combines breathing as a model input, noisy WiFi data and on-phone inference. |
 | 5 | System overview | Three stages: calibrate up close with Apple Watch beat times as labels, train and compress on a laptop, deploy under the desk with live heart rate in the app. |
 | 6 | Setup and data | Calibration with the receiver 5–10 cm from the chest at 100 packets/s, then the deployed under-desk setup. 3 tuning sessions, 1,938 labeled beats, at most 5.4% packet loss. |
 | 7 | Why up close first | At 30–90 cm only breathing was detectable. Up close, averaging CSI at each watch beat showed a clear heartbeat pattern (z = 14.9–24.9 against 300 random timings). |
