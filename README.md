@@ -20,7 +20,7 @@ Breathing moves the chest 4–12 mm and a heartbeat only 0.2–0.5 mm, so in WiF
 |---|---|---|
 | Signal processing only (no ML) | 8.6 bpm | 50% |
 | TCN | 3.5 bpm | 74% |
-| TCN + breathing anchor | 2.9 bpm | 78% |
+| TCN + breathing anchor | 3.5 bpm | 68% |
 
 Structured pruning (L1, 50% of channels) plus int8 quantization makes the model 2.9× smaller (229 KB → 78 KB) with error staying around 3.5–3.7 bpm. On the phone the model takes about 1.5 ms per update; signal processing (about 58 ms) is the bottleneck.
 
